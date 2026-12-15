@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APEX FRONTIER — Tactical Battle Royale FPS</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- 画面全体のポストエフェクトレイヤー（シールド被弾・虚空・リング外・スピードライン） -->
+  <div id="fx-vignette"></div>
+  <div id="fx-damage"></div>
+  <div id="fx-shield-break"></div>
+  <div id="fx-phase"></div>
+  <div id="fx-stim"></div>
+  <div id="fx-scan"></div>
+  <div id="fx-ring-warn"></div>
+  <canvas id="fx-speedlines"></canvas>
+
+  <!-- 3Dフローティングダメージ＆ワールドマーカーレイヤー -->
+  <div id="world-markers"></div>
+  <div id="damage-numbers"></div>
+
+  <!-- ==================== 戦闘 HUD ==================== -->
+  <div id="hud" class="hidden">
+    <!-- 上部コンパス -->
+    <div id="compass-wrap">
+      <div id="compass-bar">
+        <div id="compass-track"></div>
+      </div>
+      <div id="compass-center-tick">▼</div>
+      <div id="compass-deg">0° N</div>
+    </div>
+
+    <!-- 左上：リングタイマー＆ラウンド状況 -->
+    <div id="top-left-panel">
+      <div class="ring-status-card">
+        <div class="ring-icon" id="ring-icon">◎</div>
+        <div class="ring-info">
+          <div class="ring-title" id="ring-label">ROUND 1 — RING STABLE</div>
+          <div class="ring-timer" id="ring-timer">01:30</div>
+        </div>
+      </div>
+      <div id="mode-indicator">APEX ARENA</div>
+    </div>
+
+    <!-- 右上：ミニマップ ＋ スクワッド/キル/ダメージ統計 ＋ キルフィード -->
+    <div id="top-right-panel">
+      <div class="match-stats-bar">
+        <div class="stat-pill squads">
+          <span class="stat-label">HOSTILES</span>
+          <span class="stat-val" id="stat-alive">12</span>
+        </div>
+        <div class="stat-pill kills">
+          <span class="stat-label">KILLS</span>
+          <span class="stat-val" id="stat-kills">0</span>
+        </div>
+        <div class="stat-pill dmg">
+          <span class="stat-label">DAMAGE</span>
+          <span class="stat-val" id="stat-damage">0</span>
+        </div>
+      </div>
+      <div id="minimap-box">
+        <canvas id="minimap-canvas" width="176" height="176"></canvas>
+        <div class="minimap-border"></div>
+      </div>
+      <div id="killfeed"></div>
+    </div>
+
+    <!-- 中央：クロスヘア・ヒットマーカー・被弾方向・インタラクト・チャージ表示 -->
+    <div id="center-reticle">
+      <div id="damage-arc-container"></div>
+
+      <div id="crosshair">
+        <span class="ch-line ch-top"></span>
+        <span class="ch-line ch-right"></span>
+        <span class="ch-line ch-bottom"></span>
+        <span class="ch-line ch-left"></span>
+        <span class="ch-dot"></span>
+        <div id="ch-shotgun-ring" class="hidden"></div>
+        <div id="ch-choke-ring" class="hidden"></div>
+      </div>
+
+      <div id="hitmarker" class="hidden">
+        <span class="hm-1"></span>
+        <span class="hm-2"></span>
+        <span class="hm-3"></span>
+        <span class="hm-4"></span>
+      </div>
+
+      <div id="interact-prompt" class="hidden">
+        <span class="key-badge">E</span>
+        <span id="interact-text">サプライボックスを開ける</span>
+      </div>
+
+      <div id="action-progress" class="hidden">
+        <svg viewBox="0 0 80 80">
+          <circle class="ap-bg" cx="40" cy="40" r="33"></circle>
+          <circle class="ap-fg" id="ap-circle" cx="40" cy="40" r="33"></circle>
+        </svg>
+        <div class="ap-text">
+          <div id="ap-label">SHIELD BATTERY</div>
+          <div id="ap-time">2.5s</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中央上部バナー通知（EVO進化・ウェーブ開始・キルリーダーなど） -->
+    <div id="center-announcement" class="hidden">
+      <div class="ann-line"></div>
+      <div id="ann-title">EVO SHIELD UPGRADED</div>
+      <div id="ann-sub">LEVEL 2 — BLUE ARMOR</div>
+    </div>
+
+    <!-- 左下：プレイヤーHP・EVOシールド・レジェンド表示 -->
+    <div id="bottom-left-panel">
+      <div class="player-card">
+        <div class="legend-portrait" id="hud-legend-badge">
+          <span id="hud-legend-icon">◈</span>
+          <small id="hud-legend-name">PHANTOM</small>
+        </div>
+        <div class="vital-bars">
+          <div class="evo-header">
+            <span id="evo-tier-label" class="tier-1">EVO SHIELD LV.1</span>
+            <span id="evo-next-label">NEXT EVO: 150 DMG</span>
+          </div>
+          <div class="shield-segments" id="shield-segments">
+            <!-- JSで25刻みのセグメントを描画 -->
+          </div>
+          <div class="hp-bar-wrap">
+            <div class="hp-bar-fill" id="hp-bar-fill"></div>
+            <span class="hp-num" id="hp-num">100</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中央下：アビリティ＆アイテムスロット -->
+    <div id="bottom-center-panel">
+      <div class="ability-slot" id="slot-heal">
+        <div class="slot-icon">⚡</div>
+        <div class="slot-count" id="heal-count">4</div>
+        <div class="slot-key">4</div>
+        <div class="slot-name">BATTERY</div>
+      </div>
+
+      <div class="ability-slot tactical" id="slot-tactical">
+        <div class="slot-cd-overlay" id="tac-cd-overlay"></div>
+        <div class="slot-icon" id="tac-icon">◐</div>
+        <div class="slot-cd-text hidden" id="tac-cd-text">8s</div>
+        <div class="slot-key">Q</div>
+        <div class="slot-name" id="tac-name">PHASE WALK</div>
+      </div>
+
+      <div class="ability-slot ultimate" id="slot-ultimate">
+        <div class="slot-ult-fill" id="ult-fill"></div>
+        <div class="slot-icon" id="ult-icon">✦</div>
+        <div class="slot-ult-pct" id="ult-pct">0%</div>
+        <div class="slot-key">Z</div>
+        <div class="slot-name" id="ult-name">OVERDRIVE</div>
+      </div>
+
+      <div class="ability-slot" id="slot-nade">
+        <div class="slot-icon">✹</div>
+        <div class="slot-count" id="nade-count">2</div>
+        <div class="slot-key">G</div>
+        <div class="slot-name">ARC STAR</div>
+      </div>
+    </div>
+
+    <!-- 右下：武器・弾薬ステータス -->
+    <div id="bottom-right-panel">
+      <div class="weapon-tabs">
+        <div class="wtab active" id="wtab-0"><span class="wkey">1</span> R-301</div>
+        <div class="wtab" id="wtab-1"><span class="wkey">2</span> PEACEBREAKER</div>
+        <div class="wtab" id="wtab-2"><span class="wkey">3</span> WINGHAWK</div>
+      </div>
+      <div class="weapon-card" id="weapon-card">
+        <div class="weapon-info">
+          <div class="weapon-type-tag" id="weapon-type-tag">LIGHT ROUNDS // AUTO</div>
+          <div class="weapon-title" id="weapon-title">R-301 CARBINE</div>
+        </div>
+        <div class="ammo-readout">
+          <span class="ammo-mag" id="ammo-mag">28</span>
+          <span class="ammo-sep">/</span>
+          <span class="ammo-res" id="ammo-res">168</span>
+        </div>
+      </div>
+      <div class="movement-hints">
+        <span><b>SHIFT</b> 走る</span>
+        <span><b>C / CTRL</b> スライディング</span>
+        <span><b>右クリック</b> ADS</span>
+        <span><b>V</b> 近接</span>
+        <span><b>ESC</b> 設定</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== タイトル＆ロビー／ポーズ画面 ==================== -->
+  <div id="menu-overlay">
+    <div class="menu-shell">
+      <header class="menu-header">
+        <div class="apex-emblem">▲</div>
+        <div>
+          <div class="menu-eyebrow">HIGH-VELOCITY TACTICAL SHOOTER</div>
+          <h1 class="menu-logo">APEX <span>FRONTIER</span></h1>
+        </div>
+        <div id="engine-status" class="engine-badge">INITIALIZING 3D ENGINE...</div>
+      </header>
+
+      <div class="menu-grid">
+        <!-- 左：レジェンド選択 -->
+        <section class="menu-panel">
+          <h2 class="panel-title">SELECT LEGEND（レジェンド選択）</h2>
+          <div class="legend-cards" id="legend-selector">
+            <button type="button" class="legend-select-card selected" data-legend="phantom">
+              <div class="lsc-head">
+                <span class="lsc-icon">◈</span>
+                <div>
+                  <div class="lsc-role">SKIRMISHER</div>
+                  <div class="lsc-name">PHANTOM</div>
+                </div>
+              </div>
+              <div class="lsc-abilities">
+                <div><b>[Q] 虚空移動：</b>3.2秒間無敵＆高速次元移動</div>
+                <div><b>[Z] オーバードライブ：</b>高速リロード・機動力強化＆シールド自動回復</div>
+              </div>
+            </button>
+
+            <button type="button" class="legend-select-card" data-legend="volt">
+              <div class="lsc-head">
+                <span class="lsc-icon">⚡</span>
+                <div>
+                  <div class="lsc-role">ASSAULT</div>
+                  <div class="lsc-name">VOLT</div>
+                </div>
+              </div>
+              <div class="lsc-abilities">
+                <div><b>[Q] スティム：</b>HPを少量消費し超高速スプリント＆ストレイフ</div>
+                <div><b>[Z] ジャンプパッド展開：</b>足元に大ジャンプ台を即座に設置</div>
+              </div>
+            </button>
+
+            <button type="button" class="legend-select-card" data-legend="pulse">
+              <div class="lsc-head">
+                <span class="lsc-icon">◉</span>
+                <div>
+                  <div class="lsc-role">RECON</div>
+                  <div class="lsc-name">PULSE</div>
+                </div>
+              </div>
+              <div class="lsc-abilities">
+                <div><b>[Q] ソナースキャン：</b>前方の敵を壁越しにハイライト＆位置特定</div>
+                <div><b>[Z] ハンターズビジョン：</b>全敵強調表示＋高速移動＋反動軽減</div>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <!-- 右：モード＆環境設定 -->
+        <section class="menu-panel">
+          <h2 class="panel-title">MODE &amp; SETTINGS（モード・設定）</h2>
+
+          <div class="mode-cards" id="mode-selector">
+            <button type="button" class="mode-card selected" data-mode="arena">
+              <div class="mc-title">APEX ARENA（バトルロイヤル）</div>
+              <div class="mc-desc">収縮するリングと戦術AI部隊が展開するキャニオンで戦い、CHAMPIONを目指す実戦モード</div>
+            </button>
+            <button type="button" class="mode-card" data-mode="range">
+              <div class="mc-title">FIRING RANGE（射撃訓練場）</div>
+              <div class="mc-desc">移動ターゲット＆戦闘ボット相手に全武器・スライディング・アビリティを自由に試せる訓練モード</div>
+            </button>
+          </div>
+
+          <div class="settings-box">
+            <div class="setting-row">
+              <label for="opt-sens">マウス感度 <span id="val-sens">1.00</span></label>
+              <input type="range" id="opt-sens" min="0.2" max="3.0" step="0.05" value="1.0" />
+            </div>
+            <div class="setting-row">
+              <label for="opt-ads-sens">ADS（覗き込み）倍率 <span id="val-ads-sens">0.65</span></label>
+              <input type="range" id="opt-ads-sens" min="0.2" max="1.2" step="0.05" value="0.65" />
+            </div>
+            <div class="setting-row">
+              <label for="opt-fov">視野角 (FOV) <span id="val-fov">86°</span></label>
+              <input type="range" id="opt-fov" min="70" max="110" step="1" value="86" />
+            </div>
+            <div class="setting-row">
+              <label for="opt-vol">マスター音量 <span id="val-vol">80%</span></label>
+              <input type="range" id="opt-vol" min="0" max="100" step="5" value="80" />
+            </div>
+            <div class="setting-row">
+              <label for="opt-quality">グラフィック品質</label>
+              <select id="opt-quality">
+                <option value="ultra" selected>ULTRA（PBR + Bloom発光 + 高精細影）</option>
+                <option value="high">HIGH（PBR + 標準影）</option>
+                <option value="perf">PERFORMANCE（高FPS優先）</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="controls-mini-grid">
+            <div><kbd>WASD</kbd> 移動 / <kbd>SHIFT</kbd> スプリント</div>
+            <div><kbd>C</kbd> / <kbd>CTRL</kbd> スライディング / しゃがみ</div>
+            <div><kbd>SPACE</kbd> ジャンプ・壁登り長押し</div>
+            <div><kbd>左クリック</kbd> 射撃 / <kbd>右クリック</kbd> ADS</div>
+            <div><kbd>1-3</kbd> 武器切替 / <kbd>R</kbd> リロード</div>
+            <div><kbd>Q</kbd> 戦術 / <kbd>Z</kbd> アルティメット</div>
+            <div><kbd>4</kbd> シールド回復 / <kbd>G</kbd> アークスター</div>
+            <div><kbd>E</kbd> ジップライン・サプライボックス</div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="menu-footer">
+        <button type="button" id="btn-resume" class="apex-btn secondary hidden">RESUME MATCH（試合に戻る）</button>
+        <button type="button" id="btn-deploy" class="apex-btn primary" disabled>LOADING ENGINE...</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ==================== チャンピオン／リザルト画面 ==================== -->
+  <div id="result-overlay" class="hidden">
+    <div class="result-card">
+      <div class="result-crown" id="result-icon">★</div>
+      <div class="result-eyebrow" id="result-eyebrow">MATCH COMPLETE</div>
+      <h1 class="result-title" id="result-title">YOU ARE THE APEX CHAMPION</h1>
+      <div class="result-stats">
+        <div class="rs-box">
+          <span class="rs-label">KILLS</span>
+          <span class="rs-val" id="res-kills">0</span>
+        </div>
+        <div class="rs-box">
+          <span class="rs-label">DAMAGE DEALT</span>
+          <span class="rs-val" id="res-damage">0</span>
+        </div>
+        <div class="rs-box">
+          <span class="rs-label">HEADSHOTS</span>
+          <span class="rs-val" id="res-headshots">0</span>
+        </div>
+        <div class="rs-box">
+          <span class="rs-label">SURVIVAL TIME</span>
+          <span class="rs-val" id="res-time">00:00</span>
+        </div>
+      </div>
+      <div class="result-actions">
+        <button type="button" id="btn-play-again" class="apex-btn primary">DEPLOY AGAIN（もう一度出撃）</button>
+        <button type="button" id="btn-back-lobby" class="apex-btn secondary">LOBBY（ロビーに戻る）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js + PostProcessing ブートストラップ（file:// 直開きでも動作） -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    window.THREE = THREE;
+    window.THREE_POST = { EffectComposer, RenderPass, UnrealBloomPass, OutputPass };
+    window.dispatchEvent(new CustomEvent('three-ready'));
+  </script>
+
+  <script defer src="./src/audio.js"></script>
+  <script defer src="./src/textures.js"></script>
+  <script defer src="./src/world.js"></script>
+  <script defer src="./src/weapons.js"></script>
+  <script defer src="./src/enemies.js"></script>
+  <script defer src="./src/hud.js"></script>
+  <script defer src="./src/game.js"></script>
+</body>
+</html>

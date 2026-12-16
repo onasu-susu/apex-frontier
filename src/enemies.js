@@ -1,14 +1,14 @@
 // ============================================================================
-// APEX FRONTIER — Tactical Humanoid AI Squads, Hitboxes & Death Box Loot
+// APEX FRONTIER — Tactical Legend AI Squads, Hitboxes & Sculpted Death Boxes v2
 // ============================================================================
 (function () {
   'use strict';
 
   const SHIELD_COLORS = {
-    1: 0xe2e8f0, // White Lv1 (50)
-    2: 0x38bdf8, // Blue Lv2 (75)
-    3: 0xc084fc, // Purple Lv3 (100)
-    4: 0xfb7185, // Red Lv4 (125)
+    1: 0xe2e8f0,
+    2: 0x38bdf8,
+    3: 0xc084fc,
+    4: 0xfb7185,
   };
 
   const SHIELD_MAX_BY_TIER = {
@@ -38,7 +38,7 @@
       this.THREE = THREE;
       this.scene = scene;
       this.name = opts.name || 'SPECTRE';
-      this.role = opts.role || 'rifleman'; // 'rusher' | 'rifleman' | 'marksman' | 'dummy'
+      this.role = opts.role || 'rifleman';
       this.shieldTier = opts.shieldTier || 2;
       this.maxShield = SHIELD_MAX_BY_TIER[this.shieldTier];
       this.shield = this.maxShield;
@@ -51,8 +51,7 @@
       this.yaw = Math.random() * Math.PI * 2;
       this.grounded = false;
 
-      // AIステート
-      this.state = 'patrol'; // 'patrol' | 'engage' | 'cover'
+      this.state = 'patrol';
       this.strafeDir = Math.random() < 0.5 ? 1 : -1;
       this.strafeTimer = 0.8 + Math.random() * 1.1;
       this.burstRemaining = 0;
@@ -66,124 +65,60 @@
       this.walkCycle = Math.random() * 6.28;
       this.respawnInfo = opts.respawnInfo || null;
 
-      this._buildHumanoidMesh();
+      this._buildLegendMesh();
     }
 
     getShieldHex() {
       return SHIELD_COLORS[this.shieldTier] || 0x38bdf8;
     }
 
-    _buildHumanoidMesh() {
+    _buildLegendMesh() {
       const THREE = this.THREE;
-      this.root = new THREE.Group();
+      // Nano Banana 三面図準拠の高精細レジェンド3Dメッシュを構築
+      const built = window.ApexModels.buildTacticalLegendModel(THREE, {
+        role: this.role,
+        shieldHex: this.getShieldHex(),
+      });
+
+      this.root = built.root;
       this.root.position.copy(this.pos);
+      this.headGroup = built.headGroup;
+      this.armGroup = built.armGroup;
+      this.legL = built.legL;
+      this.legR = built.legR;
+      this.armorMat = built.armorMat;
+      this.visorMat = built.visorMat;
 
-      const armorHex =
-        this.role === 'rusher'
-          ? 0x991b1b
-          : this.role === 'marksman'
-          ? 0x1e3a8a
-          : this.role === 'dummy'
-          ? 0xd97706
-          : 0x334155;
-
-      this.armorMat = new THREE.MeshStandardMaterial({
-        color: armorHex,
-        roughness: 0.38,
-        metalness: 0.62,
-      });
-      this.darkMat = new THREE.MeshStandardMaterial({
-        color: 0x111827,
-        roughness: 0.65,
-        metalness: 0.3,
-      });
-      this.visorMat = new THREE.MeshBasicMaterial({
-        color: this.getShieldHex(),
-      });
-
-      // 胴体トルソー
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.64, 0.3), this.armorMat);
-      torso.position.y = 1.12;
-      torso.castShadow = true;
-      torso.receiveShadow = true;
-      this.root.add(torso);
-
-      // 胸部EVOコア発光プレート
-      const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.32), this.visorMat);
-      chestCore.position.y = 1.2;
-      this.root.add(chestCore);
-
-      // 肩アーマー
-      const shL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.26), this.armorMat);
-      shL.position.set(-0.34, 1.34, 0);
-      const shR = shL.clone();
-      shR.position.x = 0.34;
-      this.root.add(shL, shR);
-
-      // 頭部＋バイザー
-      this.headGroup = new THREE.Group();
-      this.headGroup.position.set(0, 1.62, 0);
-      const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.31, 0.3), this.armorMat);
-      helmet.castShadow = true;
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.09, 0.04), this.visorMat);
-      visor.position.set(0, 0.02, 0.145);
-      this.headGroup.add(helmet, visor);
-      this.root.add(this.headGroup);
-
-      // 腕＋敵ライフル
-      this.armGroup = new THREE.Group();
-      this.armGroup.position.set(0.24, 1.24, 0.1);
-      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.42), this.darkMat);
-      armR.position.set(0, -0.04, 0.14);
-      const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.62), this.darkMat);
-      rifle.position.set(-0.08, -0.02, 0.3);
-      this.armGroup.add(armR, rifle);
-      this.root.add(this.armGroup);
-
-      // 脚部ピボット（走行スイングアニメーション用）
-      this.legL = new THREE.Group();
-      this.legL.position.set(-0.14, 0.8, 0);
-      const legMeshL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.8, 0.2), this.darkMat);
-      legMeshL.position.y = -0.4;
-      legMeshL.castShadow = true;
-      this.legL.add(legMeshL);
-
-      this.legR = new THREE.Group();
-      this.legR.position.set(0.14, 0.8, 0);
-      const legMeshR = legMeshL.clone();
-      this.legR.add(legMeshR);
-      this.root.add(this.legL, this.legR);
-
-      // 頭上ミニHP＆シールドバー（視認時・スキャン時に明瞭）
+      // 頭上ミニHP＆シールドバー
       const barBg = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.75, 0.09),
+        new THREE.PlaneGeometry(0.76, 0.09),
         new THREE.MeshBasicMaterial({ color: 0x090d16, side: THREE.DoubleSide })
       );
-      barBg.position.set(0, 1.98, 0);
+      barBg.position.set(0, 2.02, 0);
       this.hpPlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.71, 0.032),
+        new THREE.PlaneGeometry(0.72, 0.032),
         new THREE.MeshBasicMaterial({ color: 0xf87171, side: THREE.DoubleSide })
       );
-      this.hpPlane.position.set(0, 1.958, 0.004);
+      this.hpPlane.position.set(0, 1.998, 0.004);
 
       this.shieldPlane = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.71, 0.032),
+        new THREE.PlaneGeometry(0.72, 0.032),
         new THREE.MeshBasicMaterial({ color: this.getShieldHex(), side: THREE.DoubleSide })
       );
-      this.shieldPlane.position.set(0, 2.0, 0.004);
+      this.shieldPlane.position.set(0, 2.04, 0.004);
 
       this.barGroup = new THREE.Group();
       this.barGroup.add(barBg, this.hpPlane, this.shieldPlane);
       this.root.add(this.barGroup);
 
-      // レイキャスト専用ヒットボックス（不可視だが当たり判定を気持ちよく最適化）
+      // レイキャスト専用ヒットボックス（ヘッド＆ボディ）
       const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-      this.headHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), hitMat);
-      this.headHitbox.position.set(0, 1.63, 0);
+      this.headHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.38), hitMat);
+      this.headHitbox.position.set(0, 1.64, 0.02);
       this.headHitbox.userData = { enemy: this, isHead: true };
       this.root.add(this.headHitbox);
 
-      this.bodyHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.38, 0.46), hitMat);
+      this.bodyHitbox = new THREE.Mesh(new THREE.BoxGeometry(0.64, 1.42, 0.46), hitMat);
       this.bodyHitbox.position.set(0, 0.74, 0);
       this.bodyHitbox.userData = { enemy: this, isHead: false };
       this.root.add(this.bodyHitbox);
@@ -195,7 +130,7 @@
       if (this.dead) return { shieldDmg: 0, fleshDmg: 0, cracked: false, killed: false };
 
       this.alertTimer = 8.0;
-      this.hitFlashTimer = 0.1;
+      this.hitFlashTimer = 0.11;
 
       let remaining = amount;
       let shieldDmg = 0;
@@ -220,7 +155,6 @@
         this.hp -= fleshDmg;
       }
 
-      // シールドが割れたら遮蔽物への退避を試みる
       if (cracked && this.role !== 'dummy' && this.hp > 0) {
         this.state = 'cover';
         this.healTimer = 2.6;
@@ -244,14 +178,13 @@
       if (this.alertTimer > 0) this.alertTimer -= dt;
       if (this.scannedTimer > 0) this.scannedTimer -= dt;
 
-      // 被弾フラッシュ＆スキャン発光演出
       if (this.hitFlashTimer > 0) {
         this.hitFlashTimer -= dt;
         this.armorMat.emissive.setHex(this.shield > 0 ? this.getShieldHex() : 0xff3b30);
-        this.armorMat.emissiveIntensity = 0.85;
+        this.armorMat.emissiveIntensity = 0.9;
       } else if (this.scannedTimer > 0 || ctx.hunterVisionActive) {
         this.armorMat.emissive.setHex(0xff5510);
-        this.armorMat.emissiveIntensity = 0.65;
+        this.armorMat.emissiveIntensity = 0.7;
       } else {
         this.armorMat.emissive.setHex(0x000000);
         this.armorMat.emissiveIntensity = 0;
@@ -261,12 +194,10 @@
       const horizToPlayer = new THREE.Vector3(toPlayer.x, 0, toPlayer.z);
       const dist = horizToPlayer.length();
 
-      const eyeFrom = this.pos.clone().add(new THREE.Vector3(0, 1.55, 0));
+      const eyeFrom = this.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
       const eyeTo = ctx.playerPos.clone().add(new THREE.Vector3(0, 1.35, 0));
       const canSeePlayer =
-        !ctx.playerPhasing &&
-        dist < 78 &&
-        ctx.world.hasLineOfSight(eyeFrom, eyeTo);
+        !ctx.playerPhasing && dist < 78 && ctx.world.hasLineOfSight(eyeFrom, eyeTo);
 
       if (canSeePlayer) {
         this.alertTimer = 6.0;
@@ -277,7 +208,6 @@
       let moveZ = 0;
 
       if (this.role === 'dummy') {
-        // 射撃訓練場のダミー：左右ストレイフ移動のみ（または反撃設定）
         this.strafeTimer -= dt;
         if (this.strafeTimer <= 0) {
           this.strafeDir *= -1;
@@ -291,10 +221,8 @@
         }
         this.yaw = Math.atan2(toPlayer.x, toPlayer.z);
       } else {
-        // 実戦戦術AI
         if (this.state === 'cover') {
           if (!this.coverTarget && ctx.world.coverNodes.length > 0) {
-            // 一番近いカバーノードを選択
             let best = null;
             let bestD = Infinity;
             for (const n of ctx.world.coverNodes) {
@@ -316,7 +244,6 @@
               moveZ = toCov.z * 6.0;
               this.yaw = Math.atan2(moveX, moveZ);
             } else {
-              // カバー到着、シールドバッテリー回復！
               this.healTimer -= dt;
               this.yaw = Math.atan2(toPlayer.x, toPlayer.z);
               if (this.healTimer <= 0) {
@@ -351,7 +278,6 @@
           moveX = (fwd.x * approach * 0.78 + right.x * this.strafeDir * 0.75) * spd;
           moveZ = (fwd.z * approach * 0.78 + right.z * this.strafeDir * 0.75) * spd;
 
-          // リング外にいたらリング中心方向へ優先移動
           const distFromRing = Math.hypot(
             this.pos.x - ctx.world.ringCenter.x,
             this.pos.z - ctx.world.ringCenter.y
@@ -366,7 +292,6 @@
             moveZ = toCenter.z * 6.2;
           }
 
-          // バースト射撃ロジック
           if (canSeePlayer) {
             this.fireTimer -= dt;
             if (this.fireTimer <= 0) {
@@ -387,7 +312,6 @@
             }
           }
         } else {
-          // パトロール：リング内側またはカバーノードへ巡回
           if (!this.patrolTarget || this.pos.distanceTo(this.patrolTarget) < 2.2) {
             const nodes = ctx.world.coverNodes;
             this.patrolTarget = nodes[(Math.random() * nodes.length) | 0].clone();
@@ -403,7 +327,6 @@
         }
       }
 
-      // 物理更新＆ジャンプパッド対応
       this.vel.x = moveX;
       this.vel.z = moveZ;
       this.vel.y -= 24 * dt;
@@ -415,8 +338,7 @@
       const col = ctx.world.resolveCapsule(this.pos, this.vel, 0.45, 1.85, 0.55);
       this.grounded = col.grounded;
 
-      // 壁に引っかかったら小ジャンプ
-      if (col.hitWallNormal && this.grounded && (Math.abs(moveX) + Math.abs(moveZ) > 1)) {
+      if (col.hitWallNormal && this.grounded && Math.abs(moveX) + Math.abs(moveZ) > 1) {
         this.vel.y = 7.8;
       }
 
@@ -427,22 +349,32 @@
         }
       }
 
-      // 3Dメッシュ姿勢＆脚スイング更新
       this.root.position.copy(this.pos);
       this.root.rotation.y = this.yaw;
 
+      // 走行時の脚・腕・頭部の自然な連動アニメーション
       const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
       if (horizSpeed > 0.3 && this.grounded) {
-        this.walkCycle += dt * horizSpeed * 2.4;
-        const sw = Math.sin(this.walkCycle) * 0.55;
+        this.walkCycle += dt * horizSpeed * 2.3;
+        const sw = Math.sin(this.walkCycle) * 0.54;
         this.legL.rotation.x = sw;
         this.legR.rotation.x = -sw;
+        this.armGroup.position.y = 1.34 + Math.abs(Math.cos(this.walkCycle)) * 0.025;
       } else {
         this.legL.rotation.x *= 0.85;
         this.legR.rotation.x *= 0.85;
       }
 
-      // HP/シールド頭上バーをカメラに向ける
+      // プレイヤーとの高低差に合わせて頭部と銃のピッチ角を自然に向ける！
+      if (canSeePlayer && dist > 1.5) {
+        const aimPitch = Math.max(-0.55, Math.min(0.55, -Math.atan2(toPlayer.y, dist)));
+        this.headGroup.rotation.x = aimPitch * 0.7;
+        this.armGroup.rotation.x = aimPitch * 0.85;
+      } else {
+        this.headGroup.rotation.x *= 0.9;
+        this.armGroup.rotation.x *= 0.9;
+      }
+
       this.barGroup.visible =
         this.role === 'dummy' ||
         this.scannedTimer > 0 ||
@@ -450,10 +382,8 @@
         (canSeePlayer && dist < 42);
       if (this.barGroup.visible) {
         this.barGroup.lookAt(ctx.cameraWorldPos);
-        const hpRatio = Math.max(0.001, this.hp / this.maxHp);
-        const shRatio = Math.max(0.001, this.shield / this.maxShield);
-        this.hpPlane.scale.x = hpRatio;
-        this.shieldPlane.scale.x = shRatio;
+        this.hpPlane.scale.x = Math.max(0.001, this.hp / this.maxHp);
+        this.shieldPlane.scale.x = Math.max(0.001, this.shield / this.maxShield);
         this.shieldPlane.visible = this.shield > 0;
       }
     }
@@ -462,10 +392,11 @@
       const THREE = this.THREE;
       this.lastFiredAgo = 0;
 
-      const muzzle = this.pos.clone().add(new THREE.Vector3(0, 1.32, 0));
-      const target = ctx.playerPos.clone().add(new THREE.Vector3(0, ctx.playerSliding ? 0.65 : 1.25, 0));
+      const muzzle = this.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
+      const target = ctx.playerPos
+        .clone()
+        .add(new THREE.Vector3(0, ctx.playerSliding ? 0.65 : 1.25, 0));
 
-      // 距離とプレイヤーの移動速度（スライディング・スプリント中）で命中精度が下がるリアル設計！
       const evasionBonus = ctx.playerSpeed > 8.5 ? 0.055 : 0.022;
       const baseSpread = (this.role === 'marksman' ? 0.018 : 0.042) + evasionBonus;
 
@@ -479,14 +410,15 @@
       ctx.weapons.spawnEnemyTracer(muzzle, end);
       window.ApexAudio.playEnemyShot(dist);
 
-      // プレイヤーカプセルとの交差判定
-      const pCenter = ctx.playerPos.clone().add(new THREE.Vector3(0, ctx.playerSliding ? 0.6 : 1.0, 0));
-      const toP = pCenter.sub(muzzle);
+      const pCenter = ctx.playerPos
+        .clone()
+        .add(new THREE.Vector3(0, ctx.playerSliding ? 0.6 : 1.0, 0));
+      const toP = pCenter.clone().sub(muzzle);
       const proj = toP.dot(dir);
       if (proj > 0 && proj < dist + 2) {
         const closest = muzzle.clone().addScaledVector(dir, proj);
         const hitRadius = ctx.playerSliding ? 0.44 : 0.52;
-        if (closest.distanceTo(ctx.playerPos.clone().add(new THREE.Vector3(0, ctx.playerSliding ? 0.6 : 1.0, 0))) < hitRadius) {
+        if (closest.distanceTo(pCenter) < hitRadius) {
           const dmg = this.role === 'marksman' ? 22 : this.role === 'rusher' ? 9 : 11;
           ctx.onPlayerDamaged(dmg, this.pos);
         }
@@ -494,11 +426,11 @@
     }
   }
 
-  // 敵マネージャー＆デスボックスシステム
   class ApexEnemyManager {
-    constructor(THREE, scene) {
+    constructor(THREE, scene, world) {
       this.THREE = THREE;
       this.scene = scene;
+      this.world = world;
       this.enemies = [];
       this.deathBoxes = [];
       this.pendingRespawns = [];
@@ -532,7 +464,7 @@
           name: BOT_NAMES[i % BOT_NAMES.length],
           role: roles[i % roles.length],
           shieldTier: tiers[i % tiers.length],
-          pos: new THREE.Vector3(x, 6, z),
+          pos: new THREE.Vector3(x, 7, z),
         });
         this.enemies.push(bot);
       }
@@ -542,14 +474,13 @@
       this.clearAll();
       const THREE = this.THREE;
       const specs = [
-        { pos: new THREE.Vector3(-8, 0, -18), tier: 1, moving: false, role: 'dummy', name: 'DUMMY [LV1]' },
-        { pos: new THREE.Vector3(0, 0, -22), tier: 2, moving: true, role: 'dummy', name: 'STRAFE DUMMY [LV2]' },
-        { pos: new THREE.Vector3(8, 0, -18), tier: 3, moving: false, role: 'dummy', name: 'DUMMY [LV3]' },
-        { pos: new THREE.Vector3(-12, 5.4, -42), tier: 4, moving: true, role: 'dummy', name: 'SNIPER DUMMY [LV4]' },
-        { pos: new THREE.Vector3(12, 5.4, -42), tier: 3, moving: false, role: 'dummy', name: 'HIGHGROUND DUMMY' },
-        // 射撃訓練場の奥には実戦スパーリング用AIボットも2体配置
-        { pos: new THREE.Vector3(-34, 0, 12), tier: 2, moving: true, role: 'rifleman', name: 'COMBAT BOT ALPHA' },
-        { pos: new THREE.Vector3(34, 0, 12), tier: 3, moving: true, role: 'rusher', name: 'COMBAT BOT BETA' },
+        { pos: new THREE.Vector3(-8, 1, -18), tier: 1, moving: false, role: 'dummy', name: 'DUMMY [LV1]' },
+        { pos: new THREE.Vector3(0, 1, -22), tier: 2, moving: true, role: 'dummy', name: 'STRAFE DUMMY [LV2]' },
+        { pos: new THREE.Vector3(8, 1, -18), tier: 3, moving: false, role: 'dummy', name: 'DUMMY [LV3]' },
+        { pos: new THREE.Vector3(-11, 6.2, -43), tier: 4, moving: true, role: 'dummy', name: 'SNIPER DUMMY [LV4]' },
+        { pos: new THREE.Vector3(11, 6.2, -43), tier: 3, moving: false, role: 'dummy', name: 'HIGHGROUND DUMMY' },
+        { pos: new THREE.Vector3(-34, 1, 12), tier: 2, moving: true, role: 'rifleman', name: 'COMBAT BOT ALPHA' },
+        { pos: new THREE.Vector3(34, 1, 12), tier: 3, moving: true, role: 'rusher', name: 'COMBAT BOT BETA' },
       ];
 
       specs.forEach((s) => {
@@ -564,29 +495,45 @@
       });
     }
 
+    // Apex特有の面取り棺型デスボックス（斜めカット筐体＋発光ティアバンド＋光の柱）
     spawnDeathBox(enemy) {
       const THREE = this.THREE;
       const group = new THREE.Group();
       group.position.copy(enemy.pos);
 
       const tierColor = enemy.getShieldHex();
-      const box = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 0.52, 0.62),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.75 })
+      const coffinGeo = window.ApexModels.extrudeXY(
+        THREE,
+        [
+          [-0.24, 0.52],
+          [0.24, 0.52],
+          [0.34, 0.2],
+          [0.22, -0.52],
+          [-0.22, -0.52],
+          [-0.34, 0.2],
+        ],
+        0.42,
+        0.025
       );
-      box.position.y = 0.26;
+      coffinGeo.rotateX(-Math.PI / 2);
+
+      const box = new THREE.Mesh(
+        coffinGeo,
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.34, metalness: 0.78 })
+      );
+      box.position.y = 0.22;
       box.castShadow = true;
       group.add(box);
 
-      const strip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.98, 0.1, 0.65),
+      const ledRim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 0.06, 1.06),
         new THREE.MeshBasicMaterial({ color: tierColor })
       );
-      strip.position.y = 0.36;
-      group.add(strip);
+      ledRim.position.y = 0.32;
+      group.add(ledRim);
 
       const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.16, 2.8, 10, 1, true),
+        new THREE.CylinderGeometry(0.05, 0.18, 2.9, 12, 1, true),
         new THREE.MeshBasicMaterial({
           color: tierColor,
           transparent: true,
@@ -596,7 +543,7 @@
           depthWrite: false,
         })
       );
-      beam.position.y = 1.5;
+      beam.position.y = 1.55;
       group.add(beam);
 
       this.scene.add(group);
@@ -607,7 +554,6 @@
         looted: false,
       });
 
-      // 射撃訓練場なら3秒後にリスポーン予約
       if (enemy.respawnInfo) {
         this.pendingRespawns.push({ timer: 3.0, spec: enemy.respawnInfo });
       }
@@ -635,7 +581,6 @@
         if (!e.dead) e.update(dt, ctx);
       }
 
-      // 射撃訓練場のリスポーン処理
       for (let i = this.pendingRespawns.length - 1; i >= 0; i--) {
         const r = this.pendingRespawns[i];
         r.timer -= dt;
@@ -653,7 +598,6 @@
         }
       }
 
-      // デスボックス接近で自動シールドコア＆弾薬回収（Apexのシールドスワップ！）
       for (let i = this.deathBoxes.length - 1; i >= 0; i--) {
         const db = this.deathBoxes[i];
         if (!db.looted && db.pos.distanceTo(ctx.playerPos) < 2.1) {
